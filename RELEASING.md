@@ -20,10 +20,13 @@
    ```
 
    Confirm `docs/vega.min.js` contains the new version string. `git status --short` should contain only the changed `packages/*/package.json`, `package-lock.json`, `docs/_data/versions.yml`, `docs/vega.js`, `docs/vega.min.js`, `docs/vega-core.js`, `docs/vega-core.min.js`, `docs/vega-schema.json`, and any doc badge edits. If running scene tests locally, set `TZ=America/Los_Angeles`.
-5. Open a PR (`chore: vX.Y.Z`) labeled `release-candidate` with a changelog and package version table:
+5. Run `npm run release:check` before opening the PR. It compares the working tree (including uncommitted edits) with the tag from `git describe --tags --abbrev=0`. The table lists changed workspaces and their direct and transitive dependents, with the tagged version, current version, and reason for inclusion.
+   - Changes under `test/`, `tests/`, and fixture directories, `*.test.*` files, and READMEs are ignored. Other documentation inside a workspace counts. Top-level `docs/` changes do not require a package bump.
+   - Resolve any unchanged versions, incompatible local dependency, devDependency, or peerDependency ranges, incorrect `vega-cli` pin, or stale `vega__latest` value. CI runs the same check on PRs from `release-v*` branches.
+6. Open a PR (`chore: vX.Y.Z`) labeled `release-candidate` with a changelog and package version table:
    - Lead with a short **Highlights** TL;DR of user-facing changes.
    - Group entries under **Features**, **Fixes**, and **Maintenance** with one bullet per item. When **Maintenance** has many entries, split it into semantic subsections (e.g. Documentation, Release & dependencies, Tests, CI & build) instead of comma-separated lists.
-   - Verify every `thanks @handle` against `gh pr view <PR> --json author -q .author.login` rather than inferring from git log; when a PR supersedes an external contributor's PR, credit both authors and note `supersedes #<orig>`.
+   - Credit every human PR author with `thanks @handle`, including maintainers and external contributors. Skip bots such as Dependabot, Renovate, and github-actions. Verify each handle with `gh pr view <PR> --json author -q .author.login`. When a PR supersedes an external contributor's PR, credit both human authors and note `supersedes #<orig>`.
    - End with a brief note pointing readers to [vega.github.io/sponsor](https://vega.github.io/sponsor/).
 
 ## 2. Tag and publish
