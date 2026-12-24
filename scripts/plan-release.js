@@ -4,7 +4,7 @@ import path from 'node:path';
 import {parseArgs} from 'node:util';
 import semver from 'semver';
 import {parseDocument} from 'yaml';
-import {includeDependents, releaseState, simpleRange} from './release-state.js';
+import {releaseState} from './release-state.js';
 
 function writeEdits(edits) {
   // Stage complete files on the same filesystem. An interrupted rename loop
@@ -31,30 +31,22 @@ function planRelease() {
     throw new Error('Usage: npm run release:plan -- X.Y.Z [--bump package=minor|major] [--write]');
   }
 
-  const {packages, previous, reasons, edges, manifests} = releaseState();
-  if (!semver.gt(target, previous.get('vega'))) throw new Error('Choose a Vega version above the last release.');
+  const {packages, dependencyUpdates, affectedPackages} = releaseState();
+  if (!semver.gt(target, packages.get('vega').previous)) throw new Error('Choose a Vega version above the last release.');
   const versions = new Map([['vega', target], ['vega-schema', target]]);
   for (const bump of values.bump ?? []) {
     const [name, level] = bump.split('=');
-    if (!previous.has(name) || !packages.has(name) || !['minor', 'major'].includes(level)
+    if (!packages.get(name)?.previous || !['minor', 'major'].includes(level)
         || bump !== `${name}=${level}` || versions.has(name)) {
       throw new Error(`Invalid or duplicate bump: ${bump}. Vega and vega-schema use the release version.`);
     }
-    versions.set(name, semver.inc(previous.get(name), level));
+    versions.set(name, semver.inc(packages.get(name).previous, level));
   }
-  for (const name of versions.keys()) reasons.set(name, 'requested version');
-
-  // Repair pre-existing stale ranges too: editing the dependent's manifest
-  // makes it and its own dependents part of the release.
-  for (const {name, dependency, range} of edges) {
-    const minimum = simpleRange(range);
-    if (minimum && semver.lt(minimum.version, packages.get(dependency).version)) {
-      reasons.set(name, `raise minimum for ${dependency}`);
-    }
+  // A stale range also requires a release of its owner and all dependents.
+  const seeds = new Set(versions.keys());
+  for (const {name, wanted} of dependencyUpdates()) {
+    if (wanted !== undefined) seeds.add(name);
   }
-  // The CLI must have a runtime pin even if that entry was removed.
-  reasons.set('vega-cli', 'pin vega');
-  includeDependents(reasons, edges);
 
   const changes = [];
   const changed = new Set();
@@ -64,9 +56,8 @@ function planRelease() {
     changed.add(name);
     object[key] = value;
   }
-  for (const name of reasons.keys()) {
-    const pkg = packages.get(name);
-    const baseline = previous.get(name);
+  for (const name of affectedPackages(seeds).keys()) {
+    const {manifest: pkg, previous: baseline} = packages.get(name);
     const version = versions.get(name) ?? (baseline === pkg.version ? semver.inc(baseline, 'patch') : pkg.version);
     if (semver.lt(version, pkg.version) || (baseline && !semver.gt(version, baseline))) {
       throw new Error(`Review ${name}: proposed ${version}, current ${pkg.version}, last release ${baseline}.`);
@@ -74,20 +65,13 @@ function planRelease() {
     update(name, pkg, 'version', version, 'version');
   }
 
-  const cli = packages.get('vega-cli');
-  cli.dependencies ??= {};
-  update(cli.name, cli.dependencies, 'vega', target, 'dependencies.vega');
-  for (const {name, field, dependency, range} of edges) {
-    if (name === cli.name && field === 'dependencies' && dependency === 'vega') continue;
-    const {version} = packages.get(dependency);
-    const minimum = simpleRange(range);
-    if (minimum) {
-      if (semver.gt(minimum.version, version)) throw new Error(`Review ${name} ${field}.${dependency}: ${range} exceeds ${version}.`);
-      update(name, packages.get(name)[field], dependency, minimum.prefix + version, `${field}.${dependency}`);
-    } else {
-      const review = `Review complex range ${name} ${field}.${dependency}: ${range} for ${version}.`;
-      if (!semver.satisfies(version, range)) throw new Error(review);
-      console.error(review);
+  for (const {name, field, dependency, wanted, error, warning} of dependencyUpdates()) {
+    if (error) throw new Error(error);
+    if (warning) console.error(warning);
+    if (wanted !== undefined) {
+      const {manifest} = packages.get(name);
+      manifest[field] ??= {};
+      update(name, manifest[field], dependency, wanted, `${field}.${dependency}`);
     }
   }
 
@@ -96,7 +80,8 @@ function planRelease() {
   if (docs.errors.length) throw docs.errors[0];
   const edits = new Map();
   for (const name of changed) {
-    edits.set(manifests.get(name), JSON.stringify(packages.get(name), null, 2) + '\n');
+    const {file, manifest} = packages.get(name);
+    edits.set(file, JSON.stringify(manifest, null, 2) + '\n');
   }
   if (docs.get('vega__latest') !== target) {
     changes.push(`${docsFile} vega__latest: ${docs.get('vega__latest')} -> ${target}`);

@@ -1,5 +1,6 @@
 /* eslint-disable no-console */
 import {execFileSync} from 'node:child_process';
+import {markdownTable, releaseReport} from './release-report.js';
 
 function git(...args) {
   return execFileSync('git', args, {encoding: 'utf8'}).trim();
@@ -25,12 +26,10 @@ function mergedPulls(tag) {
 }
 
 function draftChangelog() {
-  const table = execFileSync(process.execPath, ['scripts/check-release.js', '--markdown'], {
-    encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']
-  }).trimEnd();
-  const tag = git('describe', '--tags', '--abbrev=0');
+  const report = releaseReport();
+  if (report.errors.length) throw new Error(report.errors.join('\n'));
   const sections = {Features: [], Fixes: [], Maintenance: []};
-  for (const {number, title, login, type} of mergedPulls(tag)) {
+  for (const {number, title, login, type} of mergedPulls(report.tag)) {
     const kind = /^(\w+)(?:\([^)]*\))?!?:/.exec(title)?.[1];
     const section = kind === 'feat' ? 'Features' : kind === 'fix' ? 'Fixes' : 'Maintenance';
     const credit = type === 'User' && login ? ` (thanks @${login})` : '';
@@ -42,7 +41,7 @@ function draftChangelog() {
   for (const [name, entries] of Object.entries(sections)) {
     if (entries.length) blocks.push(`## ${name}\n\n${entries.join('\n')}`);
   }
-  blocks.push(`## Package versions\n\n${table}`, 'Support Vega at https://vega.github.io/sponsor/.');
+  blocks.push(`## Package versions\n\n${markdownTable(report)}`, 'Support Vega at https://vega.github.io/sponsor/.');
   console.log(blocks.join('\n\n'));
 }
 

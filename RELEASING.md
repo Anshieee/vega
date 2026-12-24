@@ -7,13 +7,10 @@
 ## 1. Prepare the release PR
 
 1. Create a branch from `origin/main` named `release-v<version>` (for example, `release-v6.4.5`). The `release-v` prefix triggers `npm run release:check` in CI when you open the PR.
-2. Bump versions in `packages/*/package.json` using semver against the last release tag (minor for features, patch for fixes or dependency-range updates):
-   - Preview the edits with `npm run release:plan -- X.Y.Z`. For a feature or breaking change, add a repeatable override such as `--bump vega-parser=minor` or `--bump vega-view=major` using the affected workspace name. Review the field-by-field changes, then repeat with `--write` to apply them. The plan preserves existing bumps and defaults affected packages without a bump to a patch.
-   - The planner updates exact, tilde, and caret dependency minimums, the CLI pin, and `vega__latest`. Review complex ranges manually. An incompatible complex range stops the plan before it writes files.
-   - `vega` takes the release version and `vega-schema` tracks it.
-   - `vega-cli` pins `vega` to an exact version. Bump its version and `vega` pin in lockstep, or npm installs a nested registry copy and CI fails (`vg2png` throws `ERR_MODULE_NOT_FOUND`).
-   - Raise inter-package dependency ranges in dependents to match the new versions. When a shared package like `vega-dataflow` or `vega-util` changes, bump transitive dependents too so CDN ESM resolvers do not load duplicate copies.
-3. Update `vega__latest` in `docs/_data/versions.yml`. If new `vega-expression` functions are shipping, update any `"unreleased"` badges in `docs/`.
+2. Preview the version changes with `npm run release:plan -- X.Y.Z`. Affected packages default to a patch. For features or breaking changes, add a repeatable override such as `--bump vega-parser=minor` or `--bump vega-view=major`. Review the plan and repeat the command with `--write`.
+   - The planner aligns `vega-schema`, the exact `vega-cli` dependency on `vega`, and `vega__latest` with the Vega release version. The exact pin prevents npm from installing a nested copy of Vega.
+   - It raises exact, tilde, and caret dependency minimums and bumps transitive dependents so CDN resolvers pick up the updated packages. Review complex ranges manually.
+3. If new expression functions are shipping, replace their `"unreleased"` badges in `docs/`.
 4. Regenerate the lockfile and build bundles:
 
    ```sh
@@ -21,12 +18,10 @@
    npm run build
    ```
 
-   Include the regenerated bundles and schema in the PR. Release CI compares the four tracked Vega bundles and `docs/vega-schema.json` byte for byte with its production build and reports each stale file. `git status --short` should contain only the changed `packages/*/package.json`, `package-lock.json`, `docs/_data/versions.yml`, `docs/vega.js`, `docs/vega.min.js`, `docs/vega-core.js`, `docs/vega-core.min.js`, `docs/vega-schema.json`, and any doc badge edits. If running scene tests locally, set `TZ=America/Los_Angeles`.
-5. Run `npm run release:check` before opening the PR. It compares the working tree (including uncommitted edits) with the tag from `git describe --tags --abbrev=0`. The table lists changed workspaces and their direct and transitive dependents, with the tagged version, current version, and reason for inclusion.
-   - Changes under `test/`, `tests/`, and fixture directories, `*.test.*` files, and READMEs are ignored. Other documentation inside a workspace counts. Top-level `docs/` changes do not require a package bump.
-   - Resolve any unchanged versions, incompatible local dependency, devDependency, or peerDependency ranges, stale minimums in simple ranges, mismatched `vega-schema` version, incorrect `vega-cli` pin, or stale `vega__latest` value.
+   Include the lockfile, changed manifests, and regenerated docs artifacts in the PR. Release CI compares the tracked bundles and schema with a fresh build. Use `TZ=America/Los_Angeles` for local scene tests.
+5. Run `npm run release:check` to validate the working tree against the last tag, including uncommitted edits. The report lists each affected workspace, its old and new versions, and the reason for its bump. Tests, fixtures, READMEs, and site-only changes are excluded. Other workspace documentation counts.
 6. Open a PR (`chore: vX.Y.Z`) against `main` with a changelog and package version table. CI applies the `release-candidate` label to PRs from `release-v*` branches in this repository. For a release PR from a fork, add the label manually.
-   - With the GitHub CLI authenticated, run `npm run --silent release:changelog` and paste the Markdown draft into the PR. It groups merged PRs since the last tag by title, credits human authors from GitHub, and appends the checked package table. Review the draft for user-facing highlights, direct commits, and superseded PRs.
+   - With the GitHub CLI authenticated, run `npm run --silent release:changelog` and paste the Markdown draft into the PR. It groups merged PRs since the last tag, credits their authors, and includes the checked package table. Review direct commits and superseded PRs.
    - Lead with a short **Highlights** TL;DR of user-facing changes.
    - Group entries under **Features**, **Fixes**, and **Maintenance** with one bullet per item. When **Maintenance** has many entries, split it into semantic subsections (e.g. Documentation, Release & dependencies, Tests, CI & build) instead of comma-separated lists.
    - To refresh just the package table, run `npm run --silent release:check -- --markdown`.
