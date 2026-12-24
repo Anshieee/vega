@@ -6,7 +6,7 @@
 
 ## 1. Prepare the release PR
 
-1. Create a release branch from `origin/main` (e.g. `release-vX.Y.Z`).
+1. Create a branch from `origin/main` named `release-v<version>` (for example, `release-v6.4.5`). The `release-v` prefix triggers `npm run release:check` in CI when you open the PR.
 2. Bump versions in `packages/*/package.json` using semver against the last release tag (minor for features, patch for fixes or dependency-range updates):
    - `vega` takes the release version and `vega-schema` tracks it.
    - `vega-cli` pins `vega` to an exact version. Bump its version and `vega` pin in lockstep, or npm installs a nested registry copy and CI fails (`vg2png` throws `ERR_MODULE_NOT_FOUND`).
@@ -22,7 +22,7 @@
    Confirm `docs/vega.min.js` contains the new version string. `git status --short` should contain only the changed `packages/*/package.json`, `package-lock.json`, `docs/_data/versions.yml`, `docs/vega.js`, `docs/vega.min.js`, `docs/vega-core.js`, `docs/vega-core.min.js`, `docs/vega-schema.json`, and any doc badge edits. If running scene tests locally, set `TZ=America/Los_Angeles`.
 5. Run `npm run release:check` before opening the PR. It compares the working tree (including uncommitted edits) with the tag from `git describe --tags --abbrev=0`. The table lists changed workspaces and their direct and transitive dependents, with the tagged version, current version, and reason for inclusion.
    - Changes under `test/`, `tests/`, and fixture directories, `*.test.*` files, and READMEs are ignored. Other documentation inside a workspace counts. Top-level `docs/` changes do not require a package bump.
-   - Resolve any unchanged versions, incompatible local dependency, devDependency, or peerDependency ranges, incorrect `vega-cli` pin, or stale `vega__latest` value. CI runs the same check on PRs from `release-v*` branches.
+   - Resolve any unchanged versions, incompatible local dependency, devDependency, or peerDependency ranges, incorrect `vega-cli` pin, or stale `vega__latest` value.
 6. Open a PR (`chore: vX.Y.Z`) labeled `release-candidate` with a changelog and package version table:
    - Lead with a short **Highlights** TL;DR of user-facing changes.
    - Group entries under **Features**, **Fixes**, and **Maintenance** with one bullet per item. When **Maintenance** has many entries, split it into semantic subsections (e.g. Documentation, Release & dependencies, Tests, CI & build) instead of comma-separated lists.
