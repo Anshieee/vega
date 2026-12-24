@@ -105,6 +105,18 @@ jobs:
       - name: Build packages
         run: npx lerna run build
 
+      - name: Check release bundles and schema
+        if: startsWith(github.head_ref, 'release-v')
+        run: |
+          status=0
+          for file in vega.js vega.min.js vega-core.js vega-core.min.js vega-schema.json; do
+            if ! cmp -s "packages/vega/build/$file" "docs/$file"; then
+              echo "::error file=docs/$file::Release artifact differs from the production build. Run npm run build and include docs/$file."
+              status=1
+            fi
+          done
+          exit "$status"
+
       # Check public entry points and TypeScript resolution from packed typings.
       - name: Check package contents
         run: node scripts/publish.js --check-pack

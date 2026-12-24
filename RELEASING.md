@@ -19,14 +19,15 @@
    npm run build
    ```
 
-   Confirm `docs/vega.min.js` contains the new version string. `git status --short` should contain only the changed `packages/*/package.json`, `package-lock.json`, `docs/_data/versions.yml`, `docs/vega.js`, `docs/vega.min.js`, `docs/vega-core.js`, `docs/vega-core.min.js`, `docs/vega-schema.json`, and any doc badge edits. If running scene tests locally, set `TZ=America/Los_Angeles`.
+   Include the regenerated bundles and schema in the PR. Release CI compares the four tracked Vega bundles and `docs/vega-schema.json` byte for byte with its production build and reports each stale file. `git status --short` should contain only the changed `packages/*/package.json`, `package-lock.json`, `docs/_data/versions.yml`, `docs/vega.js`, `docs/vega.min.js`, `docs/vega-core.js`, `docs/vega-core.min.js`, `docs/vega-schema.json`, and any doc badge edits. If running scene tests locally, set `TZ=America/Los_Angeles`.
 5. Run `npm run release:check` before opening the PR. It compares the working tree (including uncommitted edits) with the tag from `git describe --tags --abbrev=0`. The table lists changed workspaces and their direct and transitive dependents, with the tagged version, current version, and reason for inclusion.
    - Changes under `test/`, `tests/`, and fixture directories, `*.test.*` files, and READMEs are ignored. Other documentation inside a workspace counts. Top-level `docs/` changes do not require a package bump.
    - Resolve any unchanged versions, incompatible local dependency, devDependency, or peerDependency ranges, mismatched `vega-schema` version, incorrect `vega-cli` pin, or stale `vega__latest` value.
 6. Open a PR (`chore: vX.Y.Z`) against `main` with a changelog and package version table. CI applies the `release-candidate` label to PRs from `release-v*` branches in this repository. For a release PR from a fork, add the label manually.
+   - With the GitHub CLI authenticated, run `npm run --silent release:changelog` and paste the Markdown draft into the PR. It groups merged PRs since the last tag by title, credits human authors from GitHub, and appends the checked package table. Review the draft for user-facing highlights, direct commits, and superseded PRs.
    - Lead with a short **Highlights** TL;DR of user-facing changes.
    - Group entries under **Features**, **Fixes**, and **Maintenance** with one bullet per item. When **Maintenance** has many entries, split it into semantic subsections (e.g. Documentation, Release & dependencies, Tests, CI & build) instead of comma-separated lists.
-   - Generate the package version table with `npm run --silent release:check -- --markdown` and paste the output into the PR. This runs the same version checks.
+   - To refresh just the package table, run `npm run --silent release:check -- --markdown`.
    - Credit every human PR author with `thanks @handle`, including maintainers and external contributors. Skip bots such as Dependabot, Renovate, and github-actions. Verify each handle with `gh pr view <PR> --json author -q .author.login`. When a PR supersedes an external contributor's PR, credit both human authors and note `supersedes #<orig>`.
    - End with a brief note pointing readers to [vega.github.io/sponsor](https://vega.github.io/sponsor/).
 
@@ -75,7 +76,7 @@
    npm run release:schema -- X.Y.Z
    ```
 
-   Run this after either npm publishing command. It reads the `vega/vega-schema.json` export from the published tarball and pushes the schema to `vega/schema` over SSH. If npm has yet to index the version or the schema push fails, rerun this command with the same version. Prereleases publish a versioned schema and leave the stable aliases in place. Confirm the schema in `vega/schema`, check `npm view vega dist-tags`, then install `vega` in a fresh directory and render a spec.
+   Run this after either npm publishing command. It reads the `vega/vega-schema.json` export from the published tarball and pushes the schema to `vega/schema` over SSH. If npm has yet to index the version or the schema push fails, rerun this command with the same version. Prereleases publish a versioned schema and leave the stable aliases in place. Confirm the schema in `vega/schema` and check `npm view vega dist-tags`. Then run `npm run release:smoke -- X.Y.Z` to install the exact published version in a temporary project, load its schema export, and render a spec to SVG.
 8. Purge jsDelivr caches so CDN ESM users get the release right away:
 
    ```sh
