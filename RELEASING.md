@@ -26,6 +26,7 @@
 6. Open a PR (`chore: vX.Y.Z`) against `main` with a changelog and package version table. CI applies the `release-candidate` label to PRs from `release-v*` branches in this repository. For a release PR from a fork, add the label manually.
    - Lead with a short **Highlights** TL;DR of user-facing changes.
    - Group entries under **Features**, **Fixes**, and **Maintenance** with one bullet per item. When **Maintenance** has many entries, split it into semantic subsections (e.g. Documentation, Release & dependencies, Tests, CI & build) instead of comma-separated lists.
+   - Generate the package version table with `npm run --silent release:check -- --markdown` and paste the output into the PR. This runs the same version checks.
    - Credit every human PR author with `thanks @handle`, including maintainers and external contributors. Skip bots such as Dependabot, Renovate, and github-actions. Verify each handle with `gh pr view <PR> --json author -q .author.login`. When a PR supersedes an external contributor's PR, credit both human authors and note `supersedes #<orig>`.
    - End with a brief note pointing readers to [vega.github.io/sponsor](https://vega.github.io/sponsor/).
 

@@ -2,6 +2,7 @@
 import {execFileSync} from 'node:child_process';
 import {globSync, readFileSync} from 'node:fs';
 import path from 'node:path';
+import {parseArgs} from 'node:util';
 import semver from 'semver';
 import {parse} from 'yaml';
 import {readManifest} from './read-manifest.js';
@@ -17,7 +18,14 @@ function ignored(file) {
     || /\.test\./.test(name) || /^readme(?:\.|$)/i.test(name);
 }
 
-function checkRelease() {
+function markdownRow(cells) {
+  // Keep paths with Markdown punctuation or embedded newlines in a single cell.
+  const escaped = cells.map(cell => cell.replace(/[\\|`*_~[\]<>&@]/g, c => `&#${c.charCodeAt(0)};`)
+    .replace(/[\r\n]+/g, ' '));
+  return `| ${escaped.join(' | ')} |`;
+}
+
+function checkRelease(markdown) {
   const tag = git('describe', '--tags', '--abbrev=0').trim();
   const packages = new Map();
   const dirs = new Map();
@@ -68,7 +76,7 @@ function checkRelease() {
     }
   }
 
-  console.log(`Affected packages since ${tag}:`);
+  if (!markdown) console.log(`Affected packages since ${tag}:`);
   if (reasons.size) {
     // Index by package name so moving a workspace does not reset its version history.
     const previous = new Map();
@@ -84,9 +92,15 @@ function checkRelease() {
       rows.push({package: name, [tag]: before ?? '(new)', current, reason: reasons.get(name)});
       if (before === current) errors.push(`${name} still has version ${current} from ${tag}`);
     }
-    console.table(rows);
+    if (markdown) {
+      console.log(markdownRow(['Package', `Version at ${tag}`, 'Current version', 'Reason']));
+      console.log('| --- | --- | --- | --- |');
+      for (const row of rows) console.log(markdownRow([row.package, row[tag], row.current, row.reason]));
+    } else {
+      console.table(rows);
+    }
   } else {
-    console.log('None.');
+    console.log(markdown ? `No affected packages since ${tag}.` : 'None.');
   }
 
   const version = packages.get('vega').version;
@@ -100,7 +114,8 @@ function checkRelease() {
 }
 
 try {
-  checkRelease();
+  const {values} = parseArgs({options: {markdown: {type: 'boolean'}}});
+  checkRelease(values.markdown);
 } catch (err) {
   console.error(err.message);
   process.exitCode = 1;
