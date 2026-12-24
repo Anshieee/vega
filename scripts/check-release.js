@@ -90,6 +90,8 @@ function checkRelease() {
   }
 
   const version = packages.get('vega').version;
+  const schemaVersion = packages.get('vega-schema').version;
+  if (schemaVersion !== version) errors.push(`vega-schema must match vega ${version} (found ${schemaVersion}).`);
   const pin = packages.get('vega-cli').dependencies?.vega;
   if (pin !== version) errors.push(`vega-cli must pin vega to ${version} exactly (found ${pin}).`);
   const latest = parse(readFileSync('docs/_data/versions.yml', 'utf8')).vega__latest;
