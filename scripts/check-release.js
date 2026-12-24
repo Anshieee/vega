@@ -1,22 +1,9 @@
 /* eslint-disable no-console */
-import {execFileSync} from 'node:child_process';
-import {globSync, readFileSync} from 'node:fs';
-import path from 'node:path';
+import {readFileSync} from 'node:fs';
 import {parseArgs} from 'node:util';
 import semver from 'semver';
 import {parse} from 'yaml';
-import {readManifest} from './read-manifest.js';
-
-function git(...args) {
-  return execFileSync('git', args, {encoding: 'utf8'});
-}
-
-function ignored(file) {
-  const parts = file.split('/');
-  const name = parts.pop();
-  return parts.some(dir => ['test', 'tests', 'fixtures', '__fixtures__'].includes(dir))
-    || /\.test\./.test(name) || /^readme(?:\.|$)/i.test(name);
-}
+import {includeDependents, releaseState, simpleRange} from './release-state.js';
 
 function markdownRow(cells) {
   // Keep paths with Markdown punctuation or embedded newlines in a single cell.
@@ -26,65 +13,21 @@ function markdownRow(cells) {
 }
 
 function checkRelease(markdown) {
-  const tag = git('describe', '--tags', '--abbrev=0').trim();
-  const packages = new Map();
-  const dirs = new Map();
-  const reasons = new Map();
+  const {tag, packages, reasons, edges, previous} = releaseState();
   const errors = [];
-
-  for (const pattern of readManifest('.').workspaces) {
-    for (const file of globSync(pattern + '/package.json')) {
-      const dir = path.dirname(file);
-      const manifest = readManifest(dir);
-      packages.set(manifest.name, manifest);
-      dirs.set(dir.split(path.sep).join('/'), manifest.name);
+  for (const {name, field, dependency, range} of edges) {
+    const {version} = packages.get(dependency);
+    const minimum = simpleRange(range);
+    if (!semver.satisfies(version, range)) {
+      errors.push(`${name} ${field}.${dependency}: ${range} does not accept ${version}`);
+    } else if (minimum && semver.lt(minimum.version, version)) {
+      errors.push(`${name} ${field}.${dependency}: raise the minimum from ${range} to ${version}`);
     }
   }
-
-  const dependents = new Map();
-  for (const {name, dependencies, devDependencies, peerDependencies} of packages.values()) {
-    for (const [field, deps] of Object.entries({dependencies, devDependencies, peerDependencies})) {
-      for (const [dependency, range] of Object.entries(deps ?? {})) {
-        const local = packages.get(dependency);
-        if (!local) continue;
-        if (!semver.satisfies(local.version, range)) {
-          errors.push(`${name} ${field}.${dependency}: ${range} does not accept ${local.version}`);
-        }
-        if (!dependents.has(dependency)) dependents.set(dependency, new Set());
-        dependents.get(dependency).add(name);
-      }
-    }
-  }
-
-  // Include pending release edits. Treat moves as a deletion and an addition
-  // so a move between packages affects both owners.
-  const files = git('diff', '--no-renames', '--name-only', '-z', tag, '--') +
-    git('ls-files', '--others', '--exclude-standard', '-z');
-  for (const file of files.split('\0').filter(Boolean)) {
-    let dir = path.posix.dirname(file);
-    while (dir !== '.' && !dirs.has(dir)) dir = path.posix.dirname(dir);
-    const name = dirs.get(dir);
-    if (name && !reasons.has(name) && !ignored(file.slice(dir.length + 1))) {
-      reasons.set(name, `changed ${file}`);
-    }
-  }
-
-  // Map iteration visits newly added dependents and stops even for cycles.
-  for (const name of reasons.keys()) {
-    for (const dependent of dependents.get(name) ?? []) {
-      if (!reasons.has(dependent)) reasons.set(dependent, `depends on ${name}`);
-    }
-  }
+  includeDependents(reasons, edges);
 
   if (!markdown) console.log(`Affected packages since ${tag}:`);
   if (reasons.size) {
-    // Index by package name so moving a workspace does not reset its version history.
-    const previous = new Map();
-    for (const file of git('ls-tree', '-r', '--name-only', '-z', tag, '--', 'packages').split('\0')) {
-      if (!/^packages\/[^/]+\/package\.json$/.test(file)) continue;
-      const {name, version} = JSON.parse(git('show', `${tag}:${file}`));
-      previous.set(name, version);
-    }
     const rows = [];
     for (const name of [...reasons.keys()].sort()) {
       const current = packages.get(name).version;

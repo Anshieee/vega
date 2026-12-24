@@ -19,6 +19,7 @@
     "release:changelog": "node scripts/release-changelog.js",
     "release:check": "node scripts/check-release.js",
     "release:lerna": "npm run license && lerna publish from-package",
+    "release:plan": "node scripts/plan-release.js",
     "release:schema": "node scripts/publish-schema.js",
     "release:smoke": "node scripts/smoke-test-release.js",
     "serve": "serve packages/vega/ -l 8080",
